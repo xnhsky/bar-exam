@@ -108,6 +108,7 @@ param(
     [switch]$NoPush,
     [switch]$DryRun,
     [switch]$IgnorePause,         # scripts\tjr-paused.json の休止を今回だけ無視する（2026-10-19〜 J・Q・S・G・D・I 休止中）
+    [switch]$NoAutoPull,          # 起動時の Drive からの入力の自動補填（TX の 1問1PDF・JX の重問PDF／講義逐語）をしない
     [string]$ProjectRoot = ''
 )
 
@@ -658,13 +659,45 @@ function Show-InputPreflight {
     if ($missTx.Count -gt 0) {
         Write-Host ("`n[入力欠落] TX の 1問1PDF が 0 件の科目: {0}" -f ($missTx -join '・')) -ForegroundColor Magenta
         Write-Host "  → これらの科目は T/R が『該当なし』になりますが、原因は入力未取込です（仕事が尽きたのではありません）。" -ForegroundColor Magenta
-        Write-Host "  → 取り込み: pwsh -NoProfile -File scripts/tx-pull-inputs-from-drive.ps1" -ForegroundColor Yellow
+        Write-Host "  → 起動時に Drive から自動で補填します（-DryRun・-NoAutoPull を除く）。それでも残るのは Drive が見えない／Drive にも無いとき。" -ForegroundColor Yellow
+        Write-Host "    手動: pwsh -NoProfile -File scripts/tx-pull-inputs-from-drive.ps1（Drive に無ければ、持っている PC で tx-push-inputs-to-drive.ps1）" -ForegroundColor Yellow
     }
     if ($missJx.Count -gt 0) {
         Write-Host ("`n[入力欠落] JX の重問PDF が 0 件の科目: {0}" -f ($missJx -join '・')) -ForegroundColor Magenta
-        Write-Host "  → 取り込み: pwsh -NoProfile -File scripts/jx-pull-inputs-from-drive.ps1" -ForegroundColor Yellow
+        Write-Host "  → 起動時に Drive から自動で補填します（-DryRun・-NoAutoPull を除く）。それでも残るのは Drive が見えない／Drive にも無いとき。手動: pwsh -NoProfile -File scripts/jx-pull-inputs-from-drive.ps1" -ForegroundColor Yellow
     }
 }
+
+# === 入力の自動補填（2026-12-08・ユーザー指示「無いものは Drive から補填する仕組みを」）===
+# これまではプリフライト（Show-InputPreflight）が「入力が 0 件の科目」を名指しして取り込みコマンドを出すだけで、取り込みは手作業だった。
+# 一部だけ欠けている PC（別の PC で後から分割・追加した科目や番号）は名指しもされず、T/R/J が静かに飛ばしていた。
+# 起動のたびに、Drive にあってローカルに無い入力だけを取り込む。取り込みスクリプトは元から差分（既存は上書きしない・
+# 一方向・ローカルの余剰は消さない）なので、足りている PC では何も起きず何も出さない。
+# Drive が見えない PC では何もしない（直後のプリフライトが欠落を名指しする）。非致命。-NoAutoPull・-DryRun では回さない。
+function Invoke-InputAutoPull {
+    if ($DryRun -or $NoAutoPull) { return }
+    foreach ($job in @(
+            @{ Tag = 'TX'; Script = 'tx-pull-inputs-from-drive.ps1' },
+            @{ Tag = 'JX'; Script = 'jx-pull-inputs-from-drive.ps1' })) {
+        try {
+            $o = @(& pwsh -NoProfile -File (Join-Path $ProjectRoot "scripts\$($job.Script)") 2>&1 | ForEach-Object { "$_" })
+            if ($LASTEXITCODE -ne 0) {
+                # Drive が見えない PC は無言で続行（プリフライトに任せる）。それ以外の失敗は 1 行だけ見せる
+                if (-not (($o -join "`n") -match '見つかりません')) {
+                    $why = @($o | Where-Object { "$_".Trim() }) | Select-Object -First 1
+                    Write-Host ("  [入力] {0} の自動補填がエラーで終了（続行）: {1}" -f $job.Tag, $why) -ForegroundColor DarkYellow
+                }
+                continue
+            }
+            $hit = @($o | Where-Object { $_ -match 'コピー [1-9]' })
+            if ($hit.Count -gt 0) {
+                Write-Host ("`n[入力の自動補填] {0}：Drive にあってローカルに無かった入力を取り込みました" -f $job.Tag) -ForegroundColor Cyan
+                $hit | ForEach-Object { Write-Host ("  " + $_.Trim()) -ForegroundColor DarkCyan }
+            }
+        } catch { Write-Host ("  [入力] {0} の自動補填に失敗（続行）: {1}" -f $job.Tag, $_.Exception.Message) -ForegroundColor DarkYellow }
+    }
+}
+Invoke-InputAutoPull
 Show-InputPreflight
 
 # === 実行（Only 指定が無ければ F→T→J→R→Q を全部・直列。バッチ間も直列）===

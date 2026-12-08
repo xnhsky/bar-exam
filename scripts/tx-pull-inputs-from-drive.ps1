@@ -60,7 +60,7 @@ foreach ($L in 'C','D','E','F','G','H','I') {
 }
 $driveBase = $null
 foreach ($root in $candRoots) {
-  $parent = Join-Path $root $relParent
+  try { $parent = Join-Path $root $relParent } catch { continue }   # 存在しないドライブ文字は飛ばす（Join-Path が例外を出す）
   if (-not (Test-Path -LiteralPath $parent)) { continue }
   # 「1 TX_短 答」は全角文字の間に半角空白が入るためワイルドカードで解決する
   $tx = @(Get-ChildItem -LiteralPath $parent -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '1 TX_*' })
