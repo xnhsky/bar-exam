@@ -35,9 +35,12 @@ param(
     [int]$TxFrom = 0, [int]$TxTo = 0,   # T の番号帯ピン（0 = 通常＝最若番から MaxTX 件）
     [int]$JxFrom = 0, [int]$JxTo = 0,   # J の番号帯ピン
     [int]$RFrom  = 0, [int]$RTo  = 0,   # R の番号帯ピン
-    [int]$MaxTX  = 12,                  # T の1起動チャンク
-    [int]$MaxJX  = 3,                   # J の1起動チャンク
-    [int]$MaxR   = 3,                   # R の1起動チャンク
+    # チャンク（0 = TJR.ps1 の既定に従う＝TX 10〔T 7＋R 3〕/ J 3・2026-12-07）。
+    # 旧版は既定値（T12/J3/R3）をタスクの引数へ焼き込んでいたため、TJR.ps1 の既定を変えても登録済みタスクは古い数のまま回った。
+    # 0 のときは引数に載せない＝以後は TJR.ps1 の既定が単一情報源（数を固定したいときだけ明示する）。
+    [int]$MaxTX  = 0,                   # T の1起動チャンク（0 = TJR 既定）
+    [int]$MaxJX  = 0,                   # J の1起動チャンク（0 = TJR 既定）
+    [int]$MaxR   = 0,                   # R の1起動チャンク（0 = TJR 既定）
     [string[]]$Times     = @('21:00','23:00','01:00','03:00','05:00'),
     [int]$StaggerMinutes = -1,          # 夜間トリガーの時差(分)。-1=AUTO（xnrg2 PC=DESKTOP-5664QR6 のみ +60・他は 0）
     [switch]$NoPush,                    # commit のみ（push しない）
@@ -90,7 +93,9 @@ if ($JxFrom -gt 0) { $argList += @('-JxFrom', $JxFrom) }
 if ($JxTo   -gt 0) { $argList += @('-JxTo',   $JxTo) }
 if ($RFrom  -gt 0) { $argList += @('-RFrom',  $RFrom) }
 if ($RTo    -gt 0) { $argList += @('-RTo',    $RTo) }
-$argList += @('-MaxTX', $MaxTX, '-MaxJX', $MaxJX, '-MaxR', $MaxR)
+if ($MaxTX -gt 0) { $argList += @('-MaxTX', $MaxTX) }
+if ($MaxJX -gt 0) { $argList += @('-MaxJX', $MaxJX) }
+if ($MaxR  -gt 0) { $argList += @('-MaxR',  $MaxR) }
 if ($NoPush) { $argList += '-NoPush' }
 $argString = $argList -join ' '
 
@@ -150,7 +155,8 @@ Register-ScheduledTask `
 Write-Host "[OK] タスク '$TaskName' を登録しました。" -ForegroundColor Green
 Write-Host "  実行: $PwshExe $argString"
 Write-Host "  トリガー: $($Times -join ' / ') ＋ 起動時(遅延3分)"
-Write-Host "  対象: $subjDesc / $onlyDesc / チャンク T=$MaxTX J=$MaxJX R=$MaxR"
+$chunkDesc = "T=$(if ($MaxTX -gt 0) { $MaxTX } else { '既定' }) J=$(if ($MaxJX -gt 0) { $MaxJX } else { '既定' }) R=$(if ($MaxR -gt 0) { $MaxR } else { '既定' })"
+Write-Host "  対象: $subjDesc / $onlyDesc / チャンク $chunkDesc（既定＝TJR.ps1 の基本単位）"
 Write-Host ""
 Write-Host "確認:   Get-ScheduledTask -TaskName '$TaskName' | Get-ScheduledTaskInfo"
 Write-Host "手動実行: Start-ScheduledTask -TaskName '$TaskName'"
