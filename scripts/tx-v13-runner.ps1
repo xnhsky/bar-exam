@@ -276,6 +276,35 @@ sentinel（BATCH_ITEM_COMPLETED:$($t.ProblemId) 等）を出力して終了せ�
     $offBytes = if (Test-Path $t.OfficialPath) { (Get-Item $t.OfficialPath).Length } else { 0 }
     Write-Host "[DONE] elapsed=$([math]::Round($elapsed/60,1))min official=$offBytes sentinel=$sentinel exit=$exitCode"
 
+    # === 未完成品ゲート（2026-12-10・民TX245 実害）===
+    #   API 切断（Connection closed mid-response）で claude が exit=1 のまま途中終了すると、
+    #   公式は正典 GENESIS-CARD の複製（title/footer＝刑TX359）のまま残るが validate-tx-core は
+    #   PASS し、そのまま commit/push されていた。①exit≠0 かつ完了 sentinel なし ②<title> に
+    #   自問題 ID が無い（正典 ID 残存）のいずれかなら commit せず logs/tx-incomplete/ へ隔離する。
+    #   隔離後は公式が無くなる（新規なら欠番化＝R が再生成／既存上書きなら git の版へ復帰＝F が再検知）。
+    if ($offBytes -gt 0) {
+        $why = $null
+        if ($exitCode -ne 0 -and $sentinel -ne "COMPLETED") { $why = "claude 途中終了（exit=$exitCode・sentinel=$sentinel）" }
+        else {
+            $head = Get-Content -LiteralPath $t.OfficialPath -TotalCount 40 -Encoding utf8 -ErrorAction SilentlyContinue | Out-String
+            $tm = [regex]::Match($head, '<title>([^<]*)')
+            if (-not $tm.Success -or -not $tm.Groups[1].Value.Contains($t.ProblemId)) {
+                $why = "title に $($t.ProblemId) が無い（正典テンプレ残存: '$($tm.Groups[1].Value)'）"
+            }
+        }
+        if ($why) {
+            $qDir = Join-Path $LogsDir 'tx-incomplete'
+            if (-not (Test-Path $qDir)) { New-Item -ItemType Directory -Path $qDir -Force | Out-Null }
+            $qPath = Join-Path $qDir ("$($t.ProblemId).$(Get-Date -Format 'yyyyMMddHHmm').html")
+            Copy-Item -LiteralPath $t.OfficialPath -Destination $qPath -Force
+            & git -C $ProjectRoot ls-files --error-unmatch -- $t.OfficialPath 2>&1 | Out-Null
+            if ($LASTEXITCODE -eq 0) { & git -C $ProjectRoot checkout -- $t.OfficialPath 2>&1 | Out-Null }
+            else { Remove-Item -LiteralPath $t.OfficialPath -Force }
+            Write-Host "[INCOMPLETE] $($t.ProblemId): $why — commit せず隔離 → $qPath" -ForegroundColor Yellow
+            $offBytes = 0
+        }
+    }
+
     # === 検証（公式）===
     #   解法ナビ engine（check-tx-lex-engine）と ox-grid 健全性（check-lex-oxgrid-integrity）は _lex 専用＝公式には掛けない。
     $validate = "skipped"
