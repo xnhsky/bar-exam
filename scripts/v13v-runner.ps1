@@ -18,6 +18,8 @@ param(
     [int]$FromNumber = 0,
     [int]$ToNumber = 0,
     [string]$Model = 'claude-opus-5',  # Q と同じく Opus 5 固定
+    [ValidateSet('', 'low', 'medium', 'high', 'xhigh', 'max')]
+    [string]$Effort = 'low',           # 推論エフォート（claude --effort。空＝CLI の既定）。2026-12-09 ユーザー指示＝司法試験は Opus のいちばん低いエフォート
     [switch]$Rewrite,                  # 旧型（出題構造型・2026-08-27 以前）の data-brief-story を新型へ書き直す
     [switch]$NoPriority,               # 優先枠（$PriorityRanges）を無視して既定のラウンドロビンだけで配る
     [switch]$NoPush,
@@ -241,6 +243,7 @@ foreach ($t in $queue) {
             "--force なしでは既存行がスキップされ、旧型が残る。`n"
     }
     $claudeArgs = @('-p','--model',$Model,'--output-format','json','--permission-mode','acceptEdits','--allowedTools','Write,Edit,Read,Bash,Glob,Grep')
+    if ($Effort) { $claudeArgs += @('--effort', $Effort) }   # 推論エフォート（既定 low）
     Write-Host "[S] claude -p 起動中（推定 5-10 分）..."
     Push-Location $ProjectRoot
     try { $out = $prompt | & claude @claudeArgs 2>&1; $code = $LASTEXITCODE } catch { $out = "$_"; $code = -1 }
