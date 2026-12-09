@@ -666,7 +666,7 @@
 > 未適用は WARNING／カード内の同一文再出は WARNING）＋G67 同期規則をカード単一情報源へ＋G19 に解法ナビ副題の帰結語＋
 > G50 の POINT 必須と G81 の🖼イメージ必須を任意化＋`trap_depth_flag` の 105 字上限撤廃 ③push 前 `check-tx-lex-engine.py`
 > （G82 ERROR は push 停止）。gold＝**刑訴TX109_lex**（試作→承認）＋正典見本（放火罪）。**既存 1,002 本は TJR-D で付随消化**
-> （`scripts/v15-dedup-runner.ps1`・Opus 5 固定・10 本/バッチ・科目へ均等配分・土台は決定論で単独 commit→headless→
+> （`scripts/v15-dedup-runner.ps1`・Opus 5 固定・エフォート low・10 本/バッチ・科目へ均等配分・土台は決定論で単独 commit→headless→
 > check＋scope＋validate＋engine を決定論判定）。Lexia 側の残件＝復習プールのカードに `.tx-vb-dgm-src`（図解帯）を復元する
 > （現状 hidden のまま・LXA 別件）。正典＝`docs/tx-v12.2.1-inline-lock.md` §v15。
 >
@@ -695,7 +695,7 @@
 > 科目へ均等配分・10本/バッチ・新規生成の `_lex` もここで後付け）。正典＝`docs/tx-v12.2.1-inline-lock.md` §v16。
 >
 > **【解説品質レビュー・必須】** 解説は TX の命であり、機械整形・一括置換・テンプレ埋めだけで確定しない。
-> 新規生成・既存更新・伝播後は、作業時点で利用可能な最上位モデルを使い、推論/エフォート設定を最大にして
+> 新規生成・既存更新・伝播後は、**執筆と同じ Opus・エフォート low**（§6-2【執筆モデル】・2026-12-09 ユーザー指示。それまでは最上位モデル・エフォート最大）で
 > `ANSWER`、条文/判例ボックス、5点フロー、コツ、記憶フック、詳説、物語解説、SM2 `.ox-pool-explain` を
 > 内容レビューする。機械検査 PASS は構造OKの意味であり、条文・判例・正誤理由・事案対応の正確性を保証しない。
 > 問題文事実、条文番号・項、判例名・判旨、結論、文言/趣旨/射程/切断点/転用の対応を個別照合する。
@@ -1217,6 +1217,15 @@ TJR の短縮キーを S のキーへ写像して接続）。新規生成（T/J/
 > JX の副産物・`jx-batch-runner.ps1` が読む／`pauseAutofill`＝副産物の常駐スイープ）。休止中のストリームは `-Only` で指定しても
 > 動かない（一時的に動かすときだけ `TJR.ps1 -IgnorePause`）。再開は同ファイルから外す。以下の Q・S・G・D・I と副産物の記述は再開時のために残す。
 
+> **【執筆モデル・2026-12-09 ユーザー指示「司法試験の方はとりあえずできればいいので Opus で」】** bar-exam の執筆 headless は
+> **Opus・エフォート low（いちばん低いエフォート）**＝`claude -p --model claude-opus-5[1m] --effort low`（付随 Q・S・G・D・I は `claude-opus-5`）。
+> T・R・F（`tx-v13-runner.ps1`）／J と副産物（`jx-batch-runner.ps1`・`rx-arb-backfill.ps1`）／Q・S・G・D・I／台本（`tts-2tier-regen.ps1`）の全部に入れてある
+> （`-Effort` を持つランナーは引数で一時的に変えられる。モデルはこれまでどおり Opus のまま）。
+> **セッションで書くときも同じ**＝執筆をサブエージェントへ任せるなら model＝opus・effort＝low を指定する。
+> 【解説品質レビュー】と品質LOCK の「最上位モデル・エフォート最大」はこの指示で置き換えた（機械ゲート・執筆者本人の自己照合 1 回・
+> 確信の持てない引用だけの一次確認は従来どおり）。環境変数 `CLAUDE_CODE_EFFORT_LEVEL` があると `--effort` よりそちらが勝つので設定しない。
+> 司法書士（shoshi-exam）は逆で、最新の Fable・エフォート xhigh が執筆する（あちらの CLAUDE.md §6）。
+
 > **旧パターン（TX-MARCH / TX-PICK / JX）は廃止し、号令を `TJR処理` 1 本に統一した。** チャットで
 > 「**TJR処理 刑訴**」のように科目名を添えて指示する。一覧・コマンドは **`docs/run-patterns.md`** が正典。
 
@@ -1228,10 +1237,10 @@ TJR は「大元の号令＝指揮者」で、各ストリームを 1 号令で�
 | **T** | 新規TX（フロンティア前進） | `inputs/000_TX/{科目}` 未生成のうち**公式最大番号より先**を最若番から **v13 公式のみ**（本物5択＋v13 記述カード・`_lex` は作らない＝2026-10-18）生成→検証→各問 commit/push（過去帯の欠番は R の領分） | `scripts/tx-v13-runner.ps1` |
 | **J** | 新規JX | `inputs/001_JX/{科目}` 未生成を最若番から JX＋**副産物 RX/TREE/ARIADNE**＋台本→配置→finalize | `scripts/jx-batch-runner.ps1`（内部エンジン） |
 | **R** | さかのぼり（欠番補完） | **公式最大番号以下の欠番**（PDFあり・公式なし）を公式のみで補完生成（2026-07-18・過渡）。旧 (a)＝旧版 `_lex` の作り直しは 2026-10-18 の公式のみ方針で廃止 | `scripts/tx-v13-runner.ps1 -Regen` |
-| **G** | §v14 THE GIST ストーリー型の付随・特別枠（2026-09-17 新設・過渡） | **旧型（1 段落）の 💡THE GIST が残る v13 `_lex`**（設置時点＝903 本）を、S と同じく仕事のある科目へ均等配分で **10本/バッチ**（`-MaxG`）headless（**Opus 5 固定**）が JSON 仕様を執筆→`tx-gist-story.py apply`。ランナーが check（構造・○×）＋scope（GIST 以外が不変）＋validate＋engine を決定論で判定し PASS のみ 1問ずつ commit/push（2回失敗で ESCALATE）。**残件ゼロ＝「該当なし」SKIP が正常**。レシピ＝§v14・プロンプト＝`prompts/v14-gist-headless.md` | `scripts/v14-gist-runner.ps1` |
-| **D** | §v15 DEDUP 付随・特別枠（2026-09-22 新設・過渡） | **§v15 未適用（罠枠に `data-v15` が無い）の v13 `_lex`**（設置時点＝1,002 本）を、G と同じく仕事のある科目へ均等配分で **10本/バッチ**（`-MaxD`）。ランナーが決定論の土台（`tx-v15-dedup.py base`・単独 commit）→ headless（**Opus 5 固定**）が JSON 仕様（罠＝隣接命題＋📐比較表・フック・判定・転用）を執筆→`apply`→ check＋scope＋css＋validate＋engine を決定論判定し PASS のみ commit/push（2回失敗で ESCALATE）。**残件ゼロ＝「該当なし」SKIP が正常**。レシピ＝§v15・プロンプト＝`prompts/v15-dedup-headless.md` | `scripts/v15-dedup-runner.ps1` |
-| **I** | §v16 解く前の🔰導入の付随・特別枠（2026-10-14 新設・過渡） | **🔰導入が未設置のインライン周回 `_lex`**（設置時点＝1,089 本・刑訴142〜334 はセッションで適用済み）を、D と同じく仕事のある科目へ均等配分で **10本/バッチ**（`-MaxI`）。headless（**Opus 5 固定**）が JSON 仕様（何の話／使う道具／読む順番）を執筆→`tx-intro.py apply`→ check＋scope＋css＋validate＋engine を決定論判定し PASS のみ commit/push（2回失敗で ESCALATE）。新規生成の `_lex` も未設置ならここで後付け。**残件ゼロ＝「該当なし」SKIP が正常**。レシピ＝§v16・プロンプト＝`prompts/v16-intro-headless.md` | `scripts/v16-intro-runner.ps1` |
-| **Q** | §v13q 付随・特別枠（2026-07-28 新設・過渡） | **刑訴TX の既存 `_lex` で答案圧縮未展開の残件**（設置時点＝081-179）を若番から **10本/バッチ**（`-MaxQ`）headless（**Opus 5 固定**）で §v13q 改訂→ランナーが validate/engine を再検証し PASS のみ 1問ずつ commit/push（2回失敗で ESCALATE）。**残件ゼロ＝「該当なし」SKIP が正常（完遂で自然消滅）**。レシピ＝`docs/v13q-handover.md`・プロンプト＝`prompts/v13q-headless.md` | `scripts/v13q-runner.ps1` |
+| **G** | §v14 THE GIST ストーリー型の付随・特別枠（2026-09-17 新設・過渡） | **旧型（1 段落）の 💡THE GIST が残る v13 `_lex`**（設置時点＝903 本）を、S と同じく仕事のある科目へ均等配分で **10本/バッチ**（`-MaxG`）headless（**Opus 5 固定・エフォート low**）が JSON 仕様を執筆→`tx-gist-story.py apply`。ランナーが check（構造・○×）＋scope（GIST 以外が不変）＋validate＋engine を決定論で判定し PASS のみ 1問ずつ commit/push（2回失敗で ESCALATE）。**残件ゼロ＝「該当なし」SKIP が正常**。レシピ＝§v14・プロンプト＝`prompts/v14-gist-headless.md` | `scripts/v14-gist-runner.ps1` |
+| **D** | §v15 DEDUP 付随・特別枠（2026-09-22 新設・過渡） | **§v15 未適用（罠枠に `data-v15` が無い）の v13 `_lex`**（設置時点＝1,002 本）を、G と同じく仕事のある科目へ均等配分で **10本/バッチ**（`-MaxD`）。ランナーが決定論の土台（`tx-v15-dedup.py base`・単独 commit）→ headless（**Opus 5 固定・エフォート low**）が JSON 仕様（罠＝隣接命題＋📐比較表・フック・判定・転用）を執筆→`apply`→ check＋scope＋css＋validate＋engine を決定論判定し PASS のみ commit/push（2回失敗で ESCALATE）。**残件ゼロ＝「該当なし」SKIP が正常**。レシピ＝§v15・プロンプト＝`prompts/v15-dedup-headless.md` | `scripts/v15-dedup-runner.ps1` |
+| **I** | §v16 解く前の🔰導入の付随・特別枠（2026-10-14 新設・過渡） | **🔰導入が未設置のインライン周回 `_lex`**（設置時点＝1,089 本・刑訴142〜334 はセッションで適用済み）を、D と同じく仕事のある科目へ均等配分で **10本/バッチ**（`-MaxI`）。headless（**Opus 5 固定・エフォート low**）が JSON 仕様（何の話／使う道具／読む順番）を執筆→`tx-intro.py apply`→ check＋scope＋css＋validate＋engine を決定論判定し PASS のみ commit/push（2回失敗で ESCALATE）。新規生成の `_lex` も未設置ならここで後付け。**残件ゼロ＝「該当なし」SKIP が正常**。レシピ＝§v16・プロンプト＝`prompts/v16-intro-headless.md` | `scripts/v16-intro-runner.ps1` |
+| **Q** | §v13q 付随・特別枠（2026-07-28 新設・過渡） | **刑訴TX の既存 `_lex` で答案圧縮未展開の残件**（設置時点＝081-179）を若番から **10本/バッチ**（`-MaxQ`）headless（**Opus 5 固定・エフォート low**）で §v13q 改訂→ランナーが validate/engine を再検証し PASS のみ 1問ずつ commit/push（2回失敗で ESCALATE）。**残件ゼロ＝「該当なし」SKIP が正常（完遂で自然消滅）**。レシピ＝`docs/v13q-handover.md`・プロンプト＝`prompts/v13q-headless.md` | `scripts/v13q-runner.ps1` |
 
 - 号令：「**TJRを○バッチ処理**」＝`TJR.ps1 -Batches N`。**1バッチ＝T:12問/J:3問/R:3問/Q:10問 固定**（2026-07-18 ユーザー確定・
   勝手なチャンク拡大／自動完遂ループ禁止）。科目は **T・J・R ストリーム別に**優先順で自動充当（毎バッチ再解決＝尽きた科目から

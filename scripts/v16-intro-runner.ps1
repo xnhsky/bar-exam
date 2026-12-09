@@ -21,6 +21,8 @@ param(
     [int]$FromNumber = 0,
     [int]$ToNumber = 0,
     [string]$Model = 'claude-opus-5',  # Q/S/G/D と同じく Opus 5 固定
+    [ValidateSet('', 'low', 'medium', 'high', 'xhigh', 'max')]
+    [string]$Effort = 'low',           # 推論エフォート（claude --effort。空＝CLI の既定）。2026-12-09 ユーザー指示＝司法試験は Opus のいちばん低いエフォート
     [int]$MaxConsecutiveFailures = 3,
     [switch]$CountOnly,
     [switch]$NoPush,
@@ -218,6 +220,7 @@ foreach ($t in $queue) {
     $prompt = $promptTemplate.Replace('{FILE}', $t.Rel).Replace('{ID}', $t.Id)
     $claudeArgs = @('-p', '--model', $Model, '--output-format', 'json', '--permission-mode', 'acceptEdits',
                     '--allowedTools', 'Write,Edit,Read,Bash,Glob,Grep')
+    if ($Effort) { $claudeArgs += @('--effort', $Effort) }   # 推論エフォート（既定 low）
     Write-Host "[I] claude -p 起動中（推定 5-10 分）..."
     Push-Location $ProjectRoot
     try { $out = $prompt | & claude @claudeArgs 2>&1; $code = $LASTEXITCODE } catch { $out = "$_"; $code = -1 }

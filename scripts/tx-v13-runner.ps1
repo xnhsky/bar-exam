@@ -38,6 +38,8 @@ param(
                                     #   指定時は該当番号だけを処理（Regen/From/To より優先）。
     [switch]$NoPush,                # commit のみ（push しない）
     [switch]$NoCommit,              # commit もしない（生成・検証・スタンプまで）
+    [ValidateSet('', 'low', 'medium', 'high', 'xhigh', 'max')]
+    [string]$Effort = 'low',        # 執筆の推論エフォート（claude --effort。空＝CLI の既定）。2026-12-09 ユーザー指示＝司法試験は Opus のいちばん低いエフォート
     [string]$ProjectRoot = '',
     [switch]$DryRun
 )
@@ -204,6 +206,7 @@ if (-not (Test-Path $CostCsv)) { "timestamp,problem_id,mode,elapsed,official_byt
 function Invoke-ClaudeHeadless {
     param([string]$Prompt, [string]$JsonOutPath)
     $claudeArgs = @('-p','--model','claude-opus-5[1m]','--output-format','json','--permission-mode','acceptEdits','--allowedTools','Write,Edit,Read,Bash,Glob,Grep')
+    if ($Effort) { $claudeArgs += @('--effort', $Effort) }   # 推論エフォート（既定 low）
     try { $out = $Prompt | & claude @claudeArgs 2>&1; $code = $LASTEXITCODE } catch { $out = "$_"; $code = -1 }
     $out | Out-File -FilePath $JsonOutPath -Encoding utf8
     return [PSCustomObject]@{ Output = ($out -join "`n"); ExitCode = $code }
