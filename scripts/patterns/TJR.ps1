@@ -27,9 +27,13 @@
 #                          ESCALATE（無限再生成でトークンを溶かさない・省エネ規律）
 #                      修復対象ゼロなら数十秒の監査だけで即終了（F の常設コストはほぼゼロ）。
 #
-# 【バッチ単位固定・2026-07-18 ユーザー確定】1バッチ＝ T:12問 / J:3問 / R:3問。ユーザーが
+# 【バッチ単位固定・2026-07-18 ユーザー確定／2026-12-07 改定】1バッチ＝ TX 10問（T:7問＋R:3問）/ J:3問。ユーザーが
 #   「TJRを○バッチ」と回数を指示する（-Batches N・バッチ間も直列）。勝手なチャンク拡大・
 #   自動完遂ループは禁止（feedback_tjr_batch_unit_fixed）。
+#   2026-12-07 ユーザー指示「1 バッチ＝TX 10・JX 3（＋shoshi-exam で STX 30・記述関連 5）」＝旧 T:12/J:3/R:3。
+#   TX の合計枠＝-MaxTX＋-MaxR（既定 7＋3＝10）。片方の仕事が基本単位に足りない分は相方へ回す
+#   （T が尽きたら R を 10 問まで・R が尽きたら T を 10 問まで＝Resolve-SharedQuota）。
+#   番号ピン・-Only のときは融通しない（各ストリームの基本単位のまま）。
 #
 # 【科目はストリーム別に自動充当・2026-07-18 ユーザー確定】優先順（①刑法 ②刑事訴訟法 ③民法
 #   ④民事訴訟法 ⑤商法 ⑥憲法 ⑦行政法）で、T・J・R **それぞれが独立に**「そのストリームに
@@ -76,7 +80,7 @@ param(
     [ValidateSet('','刑','刑訴','民','民訴','商','憲','行政')]
     [string]$Subject = '',        # '' = ストリーム別自動（優先順で仕事のある科目）／明示時は優先ピン＋フォールスルー
     [ValidateRange(1,99)]
-    [int]$Batches = 1,            # 1バッチ＝T12/J3/R3。「TJRを3バッチ」= -Batches 3（直列）
+    [int]$Batches = 1,            # 1バッチ＝TX10（T7＋R3）/J3。「TJRを3バッチ」= -Batches 3（直列）
     # 番号ピン（各ストリームを範囲に固定。未指定＝そのストリームは最若番から通常処理）
     [int]$TxFrom = 0, [int]$TxTo = 0,
     [int]$JxFrom = 0, [int]$JxTo = 0,
@@ -91,9 +95,9 @@ param(
     [switch]$SkipG,               # G（§v14 THE GIST ストーリー型の付随・特別枠）を止める
     [switch]$SkipD,               # D（§v15 DEDUP＝罠枠の比較表化・特別枠）を止める
     [switch]$SkipI,               # I（§v16 解く前の🔰導入の付随・特別枠）を止める
-    [int]$MaxTX = 12,             # T の基本単位（ピン時は範囲全件）
+    [int]$MaxTX = 7,              # T の基本単位（ピン時は範囲全件）。TX の合計枠＝$MaxTX＋$MaxR（既定 10・2026-12-07 ユーザー指示・旧 T 12）
     [int]$MaxJX = 3,              # J の基本単位
-    [int]$MaxR  = 3,              # R の基本単位
+    [int]$MaxR  = 3,              # R の基本単位。T・R の片方の仕事が足りない分は相方へ回す（Resolve-SharedQuota）
     [int]$MaxF  = 3,              # F の TX 修復再生成 上限/バッチ（回収コミットは無制限＝安価なため）
     [int]$MaxFJx = 1,             # F の JX 修復再生成 上限/バッチ（JX は 1〜2 時間/問のため既定 1）
     [int]$MaxQ  = 10,             # Q の基本単位（2026-07-28 ユーザー指示＝10個ずつ・完遂まで）
@@ -104,6 +108,7 @@ param(
     [switch]$NoPush,
     [switch]$DryRun,
     [switch]$IgnorePause,         # scripts\tjr-paused.json の休止を今回だけ無視する（2026-10-19〜 J・Q・S・G・D・I 休止中）
+    [switch]$NoAutoPull,          # 起動時の Drive からの入力の自動補填（TX の 1問1PDF・JX の重問PDF／講義逐語）をしない
     [string]$ProjectRoot = ''
 )
 
@@ -274,6 +279,35 @@ function Get-RPending { param([string]$subj, [int]$From = 0, [int]$To = 0)
         }
     }
     return $false
+}
+function Get-TxStreamCount { param([string]$subj, [switch]$Regen)
+    # T（公式最大番号より先）／R（-Regen＝公式最大番号以下の欠番）の未生成の件数。Get-TxPending／Get-RPending と同じ規則で数える
+    # （TX 合計枠の融通用の粗い件数＝相手 PC の予約・ESCALATE は見ない）。
+    if ([string]::IsNullOrWhiteSpace($subj)) { return 0 }
+    $folder = $SubjectFolder[$subj]
+    $pdfDir = Join-Path $ProjectRoot "inputs\000_TX\$folder"
+    $outDir = Join-Path $ProjectRoot "outputs\000_TX\$folder"
+    if (-not (Test-Path $pdfDir)) { return 0 }
+    $maxOff = Get-MaxOfficial $subj
+    $c = 0
+    foreach ($p in @(Get-ChildItem $pdfDir -Filter '*.pdf' -File -ErrorAction SilentlyContinue)) {
+        $stem = [System.IO.Path]::GetFileNameWithoutExtension($p.Name)
+        if ($stem -notmatch '^\d+') { continue }
+        $n = [int]$Matches[0]
+        if ($Regen) { if ($n -gt $maxOff) { continue } } else { if ($n -le $maxOff) { continue } }
+        if (-not (Test-Path (Join-Path $outDir ("${subj}TX{0}.html" -f $n.ToString('000'))))) { $c++ }
+    }
+    return $c
+}
+function Resolve-SharedQuota { param([int]$MaxA, [int]$MaxB, [int]$AvailA, [int]$AvailB)
+    # 2 ストリームの基本単位（MaxA・MaxB）の合計を 1 バッチの枠とし、仕事（Avail）が基本単位に足りない側の余りを相方へ回す。
+    # 例：TX 合計 10＝T 7＋R 3。T の残りが 2 問なら T 2／R 8、T が尽きたら R 10、R が尽きたら T 10（2026-12-07）。
+    $qa = [Math]::Max(0, [Math]::Min($MaxA, $AvailA)); $qb = [Math]::Max(0, [Math]::Min($MaxB, $AvailB))
+    $left = ($MaxA + $MaxB) - $qa - $qb
+    # 基本単位 0（-MaxR 0 など＝そのストリームを止める指定）の側へは回さない
+    if ($left -gt 0 -and $MaxA -gt 0) { $qadd = [Math]::Max(0, [Math]::Min($left, $AvailA - $qa)); $qa += $qadd; $left -= $qadd }
+    if ($left -gt 0 -and $MaxB -gt 0) { $qadd = [Math]::Max(0, [Math]::Min($left, $AvailB - $qb)); $qb += $qadd }
+    return @{ A = $qa; B = $qb }
 }
 function Get-JxPending { param([string]$subj, [int]$From = 0, [int]$To = 0)
     $folder = $SubjectFolder[$subj]
@@ -488,7 +522,7 @@ function Invoke-FStream {
 
 Write-Host "======================================================================" -ForegroundColor Cyan
 Write-Host "  TJR 処理  Batches=$Batches  Subject=$(if($Subject){"$Subject(優先)"}else{'(ストリーム別自動)'})  Only=$(if($Only){$Only}else{'(全部)'})  DryRun=$DryRun" -ForegroundColor Cyan
-Write-Host "  ピン: TX=$TxFrom-$TxTo  JX=$JxFrom-$JxTo  R=$RFrom-$RTo   基本単位 F:$MaxF(+JX$MaxFJx) T:$MaxTX J:$MaxJX R:$MaxR" -ForegroundColor Cyan
+Write-Host "  ピン: TX=$TxFrom-$TxTo  JX=$JxFrom-$JxTo  R=$RFrom-$RTo   基本単位 F:$MaxF(+JX$MaxFJx) T:$MaxTX J:$MaxJX R:$MaxR（TX 合計 $($MaxTX + $MaxR)）" -ForegroundColor Cyan
 Write-Host "======================================================================" -ForegroundColor Cyan
 
 # === ストリーム実行ヘルパ ===
@@ -625,13 +659,45 @@ function Show-InputPreflight {
     if ($missTx.Count -gt 0) {
         Write-Host ("`n[入力欠落] TX の 1問1PDF が 0 件の科目: {0}" -f ($missTx -join '・')) -ForegroundColor Magenta
         Write-Host "  → これらの科目は T/R が『該当なし』になりますが、原因は入力未取込です（仕事が尽きたのではありません）。" -ForegroundColor Magenta
-        Write-Host "  → 取り込み: pwsh -NoProfile -File scripts/tx-pull-inputs-from-drive.ps1" -ForegroundColor Yellow
+        Write-Host "  → 起動時に Drive から自動で補填します（-DryRun・-NoAutoPull を除く）。それでも残るのは Drive が見えない／Drive にも無いとき。" -ForegroundColor Yellow
+        Write-Host "    手動: pwsh -NoProfile -File scripts/tx-pull-inputs-from-drive.ps1（Drive に無ければ、持っている PC で tx-push-inputs-to-drive.ps1）" -ForegroundColor Yellow
     }
     if ($missJx.Count -gt 0) {
         Write-Host ("`n[入力欠落] JX の重問PDF が 0 件の科目: {0}" -f ($missJx -join '・')) -ForegroundColor Magenta
-        Write-Host "  → 取り込み: pwsh -NoProfile -File scripts/jx-pull-inputs-from-drive.ps1" -ForegroundColor Yellow
+        Write-Host "  → 起動時に Drive から自動で補填します（-DryRun・-NoAutoPull を除く）。それでも残るのは Drive が見えない／Drive にも無いとき。手動: pwsh -NoProfile -File scripts/jx-pull-inputs-from-drive.ps1" -ForegroundColor Yellow
     }
 }
+
+# === 入力の自動補填（2026-12-08・ユーザー指示「無いものは Drive から補填する仕組みを」）===
+# これまではプリフライト（Show-InputPreflight）が「入力が 0 件の科目」を名指しして取り込みコマンドを出すだけで、取り込みは手作業だった。
+# 一部だけ欠けている PC（別の PC で後から分割・追加した科目や番号）は名指しもされず、T/R/J が静かに飛ばしていた。
+# 起動のたびに、Drive にあってローカルに無い入力だけを取り込む。取り込みスクリプトは元から差分（既存は上書きしない・
+# 一方向・ローカルの余剰は消さない）なので、足りている PC では何も起きず何も出さない。
+# Drive が見えない PC では何もしない（直後のプリフライトが欠落を名指しする）。非致命。-NoAutoPull・-DryRun では回さない。
+function Invoke-InputAutoPull {
+    if ($DryRun -or $NoAutoPull) { return }
+    foreach ($job in @(
+            @{ Tag = 'TX'; Script = 'tx-pull-inputs-from-drive.ps1' },
+            @{ Tag = 'JX'; Script = 'jx-pull-inputs-from-drive.ps1' })) {
+        try {
+            $o = @(& pwsh -NoProfile -File (Join-Path $ProjectRoot "scripts\$($job.Script)") 2>&1 | ForEach-Object { "$_" })
+            if ($LASTEXITCODE -ne 0) {
+                # Drive が見えない PC は無言で続行（プリフライトに任せる）。それ以外の失敗は 1 行だけ見せる
+                if (-not (($o -join "`n") -match '見つかりません')) {
+                    $why = @($o | Where-Object { "$_".Trim() }) | Select-Object -First 1
+                    Write-Host ("  [入力] {0} の自動補填がエラーで終了（続行）: {1}" -f $job.Tag, $why) -ForegroundColor DarkYellow
+                }
+                continue
+            }
+            $hit = @($o | Where-Object { $_ -match 'コピー [1-9]' })
+            if ($hit.Count -gt 0) {
+                Write-Host ("`n[入力の自動補填] {0}：Drive にあってローカルに無かった入力を取り込みました" -f $job.Tag) -ForegroundColor Cyan
+                $hit | ForEach-Object { Write-Host ("  " + $_.Trim()) -ForegroundColor DarkCyan }
+            }
+        } catch { Write-Host ("  [入力] {0} の自動補填に失敗（続行）: {1}" -f $job.Tag, $_.Exception.Message) -ForegroundColor DarkYellow }
+    }
+}
+Invoke-InputAutoPull
 Show-InputPreflight
 
 # === 実行（Only 指定が無ければ F→T→J→R→Q を全部・直列。バッチ間も直列）===
@@ -713,8 +779,20 @@ for ($b = 1; $b -le $batchCount; $b++) {
     }
 
     $rcT = 0; $rcJ = 0; $rcR = 0
+    # TX の合計枠（T＋R）＝$MaxTX＋$MaxR（既定 7＋3＝10・2026-12-07 ユーザー指示「1 バッチ＝TX 10・JX 3」）。
+    # 片方の仕事が基本単位に足りない分は相方へ回す。番号ピン・-Only のときは融通しない（各ストリームの基本単位のまま）。
+    $quotaT = $MaxTX; $quotaR = $MaxR
+    if ($runT -and $runR -and $TxFrom -eq 0 -and $TxTo -eq 0 -and $RFrom -eq 0 -and $RTo -eq 0) {
+        $availT = Get-TxStreamCount $subT
+        $availR = Get-TxStreamCount $subR -Regen
+        $tq = Resolve-SharedQuota -MaxA $MaxTX -MaxB $MaxR -AvailA $availT -AvailB $availR
+        $quotaT = $tq.A; $quotaR = $tq.B
+        if ($quotaT -ne $MaxTX -or $quotaR -ne $MaxR) {
+            Write-Host ("`n[TX] 合計枠 {0} を融通：T {1}（未生成 {2}）／R {3}（欠番 {4}）" -f ($MaxTX + $MaxR), $quotaT, $availT, $quotaR, $availR) -ForegroundColor Cyan
+        }
+    }
     if ($runT) {
-        if ($subT) { $rcT = Invoke-TxStream -Max $MaxTX -From $TxFrom -To $TxTo -StreamSubject $subT }
+        if ($subT -and $quotaT -gt 0) { $rcT = Invoke-TxStream -Max $quotaT -From $TxFrom -To $TxTo -StreamSubject $subT }
         else { Write-Host "`n[SKIP] T：全科目で新規TX対象なし" -ForegroundColor Yellow }
     }
     if ($runJ) {
@@ -722,7 +800,7 @@ for ($b = 1; $b -le $batchCount; $b++) {
         else { Write-Host "`n[SKIP] J：全科目で新規JX対象なし" -ForegroundColor Yellow }
     }
     if ($runR) {
-        if ($subR) { $rcR = Invoke-TxStream -Regen -Max $MaxR -From $RFrom -To $RTo -StreamSubject $subR }
+        if ($subR -and $quotaR -gt 0) { $rcR = Invoke-TxStream -Regen -Max $quotaR -From $RFrom -To $RTo -StreamSubject $subR }
         else { Write-Host "`n[SKIP] R：全科目を遡って欠番なし＝該当なしでOK（過渡ストリーム）" -ForegroundColor Yellow }
     }
     $rcQ = 0
