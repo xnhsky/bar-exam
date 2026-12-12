@@ -478,6 +478,7 @@ function Invoke-ClaudeHeadless {
     $claudeArgs = @(
         '-p',
         '--model', 'claude-opus-5[1m]',
+        '--effort', 'low',               # 2026-12-09 ユーザー指示＝司法試験は Opus のいちばん低いエフォート
         '--output-format', 'json',
         '--permission-mode', 'acceptEdits',
         '--allowedTools', 'Write,Edit,Read,Bash,Glob,Grep'
