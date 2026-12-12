@@ -10,6 +10,10 @@
 > JX の副産物（RX・TREE・ARIADNE・PERIPATOS）は `pauseByproducts` で休止中（J は JX の HTML＋TTS 台本まで）。副産物の常駐スイープ
 > （`rx-arb-autofill.ps1`）も `pauseAutofill` で止めてある。空いた分は shoshi-exam の TJR（STX＋記述式 HX/KX）へ回す。
 > 再開は同ファイルから外す。
+>
+> **【shoshi-exam の TJR も休止・2026-12-12 ユーザー指示「TJR処理について、司法書士関連を休止して」】** 回し先だった shoshi-exam の
+> TJR は全ストリーム休止中（単一情報源＝shoshi-exam の `scripts/tjr-paused.json`）。「TJR処理」の号令では司法書士の側を回さない。
+> bar-exam 側の休止（Q・S・G・D・I と副産物）はそのまま。
 
 ## TJR の7ストリーム
 

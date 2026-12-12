@@ -1217,6 +1217,11 @@ TJR の短縮キーを S のキーへ写像して接続）。新規生成（T/J/
 > JX の副産物・`jx-batch-runner.ps1` が読む／`pauseAutofill`＝副産物の常駐スイープ）。休止中のストリームは `-Only` で指定しても
 > 動かない（一時的に動かすときだけ `TJR.ps1 -IgnorePause`）。再開は同ファイルから外す。以下の Q・S・G・D・I と副産物の記述は再開時のために残す。
 
+> **【shoshi-exam の TJR も休止・2026-12-12 ユーザー指示「TJR処理について、司法書士関連を休止して」】** 回し先だった shoshi-exam の TJR は
+> 全ストリーム（F・T・R・H・K・Z・C・M・G）を休止中（単一情報源＝shoshi-exam の `scripts/tjr-paused.json`・あちらの CLAUDE.md §6）。
+> 「TJR処理」の号令では司法書士の側を回さない＝上の「主戦場は shoshi-exam の TJR」は休止中は当てはまらない。
+> bar-exam 側の休止（Q・S・G・D・I と副産物）はそのまま（こちらを再開する指示は受けていない）。
+
 > **【執筆モデル・2026-12-09 ユーザー指示「司法試験の方はとりあえずできればいいので Opus で」】** bar-exam の執筆 headless は
 > **Opus・エフォート low（いちばん低いエフォート）**＝`claude -p --model claude-opus-5[1m] --effort low`（付随 Q・S・G・D・I は `claude-opus-5`）。
 > T・R・F（`tx-v13-runner.ps1`）／J と副産物（`jx-batch-runner.ps1`・`rx-arb-backfill.ps1`）／Q・S・G・D・I／台本（`tts-2tier-regen.ps1`）の全部に入れてある
