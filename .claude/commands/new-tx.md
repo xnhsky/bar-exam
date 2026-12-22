@@ -55,7 +55,7 @@ description: 新規 TX を問題 PDF から生成。_lex は active v13.1.0 LOOP
 > - 唯一の起点は `canonical/GENESIS-CORE.html`（active v12.2.1）。validate は `scripts/validate-tx-core.py`（G1〜G64）と `scripts/check-tx-lex-engine.py`。
 > - **物語解説 typography patch（v12.1.1）**：`.fa-narrative b` は `font-weight:560` 以下。ストーリー解説の強調語を600超・700系の太字へ戻さない。
 > - **表示LOCK（v12.2.1）**：問題文と○×の一体化、解法ナビの非ネタバレヒント、条文/判例の題名・法理テーマチップ、ラベル付き本文2カラム字下げ、物語解説の reveal 後表示、カード内2行判定、解説冒頭の正誤表を維持する。
-> - **品質LOCK**：公開・push 前に、最新法令・判例・主要学説と解説内容を最高エフォートで確認する。
+> - **品質LOCK**：公開・push 前に、最新法令・判例・主要学説と解説内容を確認する（執筆と同じ Opus・エフォート low＝CLAUDE.md §6-2【執筆モデル】・2026-12-09〜。それまでは最高エフォート）。
 >   **確認は「執筆した本人（同一エージェント）が丁寧に1回」自己照合する方式**（内部整合＝条文番号/項符合・label↔body 一致・ox-stmt正誤・記号フリー・答案圧縮＝カード⇄正誤表同一文）＋**確信の持てない/非著名判例だけ的を絞ったWeb一次確認**（判例名・年月日・裁判所種別・学説か判例か・実在。著名判例は不要）。**別エージェントによる多重（例：5並列）敵対レビューや、機械整形後の再修正ループは常態化しない**（省エネ方針・[[feedback_lean_verification_author_once]]）。品質は執筆段階で一文一文丁寧に作り込んで担保し、被り・接ぎ木を執筆時点で出さない。安いpython機械ゲート（下記 Phase 6）は必ず通す＝これはトークンをほぼ消費しない安全網。
 > - 旧 v10 GOLD-SKELETON（GENESIS.html・PART C/D・validate-tx-gold.py）は既存197問の保守に限定。
 >

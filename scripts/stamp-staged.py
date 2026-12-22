@@ -17,6 +17,7 @@ stamp-created-date.py を呼ぶ設計だが、生成セッションが**それ�
 from __future__ import annotations
 
 import pathlib
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -62,8 +63,17 @@ def main() -> int:
         f = REPO / rel
         if not f.is_file():
             continue
-        txt = f.read_text(encoding="utf-8")
+        with open(f, encoding="utf-8", newline="") as fh:
+            txt = fh.read()
         if GENMETA_CLASS in txt:  # 既にスタンプ済み＝冪等スキップ
+            # 生成モデルが genmeta を手書きし data-generated を落とした型（憲TX409・2026-12-12）を補完
+            m = re.search(r'<p class="([^"]*lexia-genmeta[^"]*)">Generated: \d{4}-\d{2}-\d{2} \d{2}:\d{2}', txt)
+            if m and "data-generated" not in m.group(0):
+                fixed = (f'<p class="{m.group(1)}" data-generated="{now:%Y-%m-%dT%H:%M}+09:00">'
+                         f'Generated: {now:%Y-%m-%d %H:%M}')
+                with open(f, "w", encoding="utf-8", newline="") as fh:
+                    fh.write(txt[:m.start()] + fixed + txt[m.end():])
+                restage.append(rel)
             continue
         if stamp_file(str(f), now, infer_version(rel, txt)):
             restage.append(rel)
