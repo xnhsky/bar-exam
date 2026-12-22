@@ -46,14 +46,14 @@ $candRoots = @(
 )
 $driveBase = $null
 foreach ($root in $candRoots) {
-  $cand = Join-Path $root $rel
+  try { $cand = Join-Path $root $rel } catch { continue }   # 存在しないドライブ文字は飛ばす（Join-Path が例外を出す）
   if (Test-Path -LiteralPath $cand) { $driveBase = $cand; break }
 }
 # ドライブレター総当たり（フォールバック）
 if (-not $driveBase) {
   foreach ($L in 'C','D','E','F','G','H','I') {
     foreach ($mid in @("$L`:\GoogleDrive", "$L`:\マイドライブ", "$L`:")) {
-      $cand = Join-Path $mid $rel
+      try { $cand = Join-Path $mid $rel } catch { continue }   # 存在しないドライブ文字は飛ばす
       if (Test-Path -LiteralPath $cand) { $driveBase = $cand; break }
     }
     if ($driveBase) { break }
