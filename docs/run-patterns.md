@@ -5,6 +5,19 @@
 > ／修復（F・2026-07-24 新設）を 1 号令で束ねる。実生成は各エンジン（`tx-v13-runner.ps1`／`jx-batch-runner.ps1`）へ委譲する。
 > チャットで「**TJR処理 刑訴**」のように科目名を添えて指示すれば起動する。両 PC・全セッション共通の語彙。
 
+> **【全ストリーム休止・2026-12-22 ユーザー指示「TJRの号令を当分の間、司法試験・司法書士試験関連は停止して、賃管・宅建関連を生成するようにして」】この TJR は全ストリーム
+> （F・T・J・R・Q・S・G・D・I）を休止中。** 号令（`scripts/patterns/TJR.ps1`・夜間タスク `BarExam-Night-TJR` を含む）は、何も生成せず・何も commit せずに
+> 「休止中」と号令の回し先を表示して exit 0 で終わる（その前に pull だけして、相手 PC が再開を push していれば拾う）。
+> **号令の回し先＝fudosan-exam（宅建・賃管）の TJR**（あちらのクローンで `pwsh -NoProfile -File scripts/TJR.ps1`）。司法書士（shoshi-exam）の TJR も休止中。
+>
+> - 単一情報源＝`scripts/tjr-paused.json`（`pausedStreams`＝止めるストリーム／`redirectTo`＝号令の回し先の表示／`since`・`reason`＝表示用）。
+> - `pausedStreams` に載っているストリームは `-Only` で名指ししても動かない。**F・T・R も同じ**（12/22 より前の `TJR.ps1` は J・Q・S・G・D・I しか見ておらず、
+>   F・T・R は書いても止まらなかった）。今回だけ回す＝`-IgnorePause`。
+> - ファイルが壊れて読めないときは**全部休止**として扱う（止めるためのスイッチなので、壊れたら動く、にはしない。12/22 より前は「休止なしで続行」だった）。
+> - 回している最中に休止が届いたら、次のバッチ頭の pull の後に読み直してそこで終わる。
+> - **再開はユーザーの指示を受けてから** `pausedStreams` から外す。F・T・J・R を外せば 12/22 より前の状態（下の 10-19 の注記＝TX 公式と JX 本体だけ）へ戻る。
+> - 対象外＝エンジンを直接叩く経路（`tx-v13-runner.ps1`・`jx-batch-runner.ps1`）と、号令でない依頼（番号指定の生成・`/new-tx`・`/new-jx`・`/rb`）。
+
 > **【休止・2026-10-19 ユーザー指示】この TJR は TX 公式と JX 本体だけ（F・T・J・R）を回す。** Q・S・G・D・I は
 > `scripts/tjr-paused.json` の `pausedStreams` で休止中（`-Only` で指定しても動かない・一時的に動かすときは `-IgnorePause`）。
 > JX の副産物（RX・TREE・ARIADNE・PERIPATOS）は `pauseByproducts` で休止中（J は JX の HTML＋TTS 台本まで）。副産物の常駐スイープ

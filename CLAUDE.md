@@ -1211,6 +1211,16 @@ TJR の短縮キーを S のキーへ写像して接続）。新規生成（T/J/
 
 ### 6-2. 実行パターン（号令＝TJR に一元化・2026-07-04 確定）
 
+> **【全ストリーム休止・2026-12-22 ユーザー指示「TJRの号令を当分の間、司法試験・司法書士試験関連は停止して、賃管・宅建関連を生成するようにして」】bar-exam の TJR は全ストリーム
+> （F・T・J・R・Q・S・G・D・I）を休止中。** 「TJR処理」の号令を受けても司法試験の側は回さない（`scripts/patterns/TJR.ps1` は
+> 「休止中」と号令の回し先を表示して何もせず exit 0＝生成・commit・push なし。夜間タスク `BarExam-Night-TJR` も同じスクリプトを呼ぶだけなので同じ表示で終わる）。
+> **号令の回し先＝fudosan-exam（宅建・賃管）の TJR**（あちらのクローンで `pwsh -NoProfile -File scripts/TJR.ps1`。司法書士＝shoshi-exam の TJR も休止中）。
+> 休止の単一情報源＝`scripts/tjr-paused.json` の `pausedStreams`。載っているストリームは `-Only` で名指ししても動かない
+> （それまで見ていなかった F・T・R も同じ＝同日に `TJR.ps1` を直した。一時的に動かすときだけ `-IgnorePause`）。ファイルが壊れて読めないときは全部休止として扱う。
+> **再開はユーザーの指示を受けてから**同ファイルの `pausedStreams` から外す（F・T・J・R を外せば 12/22 より前＝TX 公式と JX 本体だけを作る状態へ戻る）。
+> 号令でない依頼（「TX355-360を生成」のような番号指定・`/new-tx`・`/new-jx`・`/rb`）とエンジンを直接叩く経路（`tx-v13-runner.ps1`・`jx-batch-runner.ps1`）は
+> このファイルを読まない＝ユーザーが名指しで頼んだときだけ従来どおり。以下の記述は再開時のために残す。
+
 > **【休止・2026-10-19 ユーザー指示】bar-exam の TJR は TX 公式と JX 本体だけを作る（F・T・J・R）。** JX の副産物（RX・TREE・
 > ARIADNE・PERIPATOS）と `_lex` の付随（Q・S・G・D・I）は休止し、その分を **shoshi-exam（司法書士の STX＋記述式 HX/KX）** へ回す
 > （主戦場は shoshi-exam の TJR）。休止の単一情報源＝`scripts/tjr-paused.json`（`pausedStreams`＝ストリーム／`pauseByproducts`＝
