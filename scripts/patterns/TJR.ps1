@@ -1,5 +1,12 @@
 # TJR.ps1 — 大元の号令（TX新規＝T ／ JX新規＝J ／ TX欠番補完＝R ／ 修復＝F を1本で束ねる指揮者）
 #
+# 【全ストリーム休止・2026-12-22 ユーザー指示「TJRの号令を当分の間、司法試験・司法書士試験関連は停止して、賃管・宅建関連を生成するようにして」】
+#   bar-exam の TJR は全ストリーム（F・T・J・R・Q・S・G・D・I）を休止中。休止の単一情報源＝scripts\tjr-paused.json の pausedStreams。
+#   載っているストリームは -Only で名指ししても動かない（F・T・R も同じ。一時的に動かすときだけ -IgnorePause）。全部が休止なら、
+#   号令は何も生成せず・何も commit せずに「休止中」と号令の回し先（fudosan-exam＝宅建・賃管の TJR）を表示して exit 0。
+#   夜間タスク BarExam-Night-TJR もこのスクリプトを呼ぶだけなので、同じ表示で終わる。再開はユーザーの指示を受けてから同ファイルで。
+#   以下の 2026-10-19 の注記は、F・T・J・R を外して元の状態（TX 公式と JX 本体だけ作る）へ戻すときのために残す。
+#
 # 【休止・2026-10-19 ユーザー指示】bar-exam の TJR は TX 公式と JX 本体だけを作る（F・T・J・R）。JX の副産物
 #   （RX/TREE/ARIADNE/PERIPATOS）と _lex の付随（Q・S・G・D・I）は休止し、その分を shoshi-exam（司法書士の STX＋記述式）へ回す。
 #   休止の単一情報源＝scripts\tjr-paused.json（pausedStreams＝ストリーム／pauseByproducts＝JX の副産物・jx-batch-runner が読む）。
@@ -60,6 +67,7 @@
 #   §v15 DEDUP（罠＝比較表）の付随だけ → ... -Only D            # §v15・残件を科目へ均等配分（-MaxD 既定10）
 #   §v16 解く前の🔰導入の付随だけ → ... -Only I                  # §v16・残件を科目へ均等配分（-MaxI 既定10）
 #   検出だけ                      → ... -DryRun
+#   休止を今回だけ無視して回す    → ... -IgnorePause（休止そのものを解くのは scripts\tjr-paused.json）
 #
 # 【G（§v14 THE GIST ストーリー型の付随・2026-09-17 新設）】ユーザー指示「残りの LEX は TJR の付随で処理して」。
 #   旧型（1 段落）の 💡THE GIST が残る v13 `_lex` を、S と同じく仕事のある科目へ均等に配り、headless で
@@ -103,7 +111,7 @@ param(
     [int]$MaxI  = 10,             # I の基本単位（§v16 解く前の🔰導入・科目へ均等配分・2026-10-14）
     [switch]$NoPush,
     [switch]$DryRun,
-    [switch]$IgnorePause,         # scripts\tjr-paused.json の休止を今回だけ無視する（2026-10-19〜 J・Q・S・G・D・I 休止中）
+    [switch]$IgnorePause,         # scripts\tjr-paused.json の休止を今回だけ無視する（2026-12-22〜 全ストリーム休止中）
     [string]$ProjectRoot = ''
 )
 
@@ -126,18 +134,6 @@ $LogsDir = Join-Path $ProjectRoot 'logs'
 $RepairLedger = Join-Path $LogsDir 'tjr-repair-ledger.json'   # F の再試行台帳（PCローカル・git外）
 $RepairReport = Join-Path $LogsDir 'tjr-repair-report.md'     # ESCALATE / report-only の追記先
 
-# === 休止中のストリーム（2026-10-19 ユーザー指示・単一情報源＝scripts\tjr-paused.json）===
-#   bar-exam の TJR は TX 公式だけ（F・T・R）。J（JX＋副産物）と _lex の付随（Q・S・G・D・I）は休止し、
-#   その分を shoshi-exam へ回す。読めなければ休止なしで続行（号令そのものは止めない）。
-$PauseFile = Join-Path $ProjectRoot 'scripts\tjr-paused.json'
-$Paused = @()
-$PauseByproducts = $false   # JX の副産物の休止（生成側は jx-batch-runner が同じファイルを読む。ここでは F の GAP 報告を抑えるだけ）
-if (Test-Path $PauseFile) { try { $PauseByproducts = [bool](Get-Content $PauseFile -Raw -Encoding utf8 | ConvertFrom-Json).pauseByproducts } catch {} }
-if (-not $IgnorePause -and (Test-Path $PauseFile)) {
-    try { $Paused = @((Get-Content $PauseFile -Raw -Encoding utf8 | ConvertFrom-Json).pausedStreams | Where-Object { $_ }) }
-    catch { Write-Host "[休止] tjr-paused.json を読めない → 休止なしで続行: $($_.Exception.Message)" -ForegroundColor Yellow }
-}
-
 # === TJR claim ライブラリ（二台同時実行の衝突対策・2026-07-27）===
 #   claim 予約＋安全 push（first-push-wins・rebase 途中放置の禁止）。正典 docs/run-patterns.md。
 #   各エンジン（tx-v13-runner / jx-batch-runner）も dot-source するが、TJR 自身も
@@ -146,6 +142,85 @@ if (-not $IgnorePause -and (Test-Path $PauseFile)) {
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
+
+# === 休止（単一情報源＝scripts\tjr-paused.json）===
+#   pausedStreams に載っているストリームは -Only で名指ししても動かない（F・T・J・R も同じ・2026-12-22〜）。一時的に動かすときだけ -IgnorePause。
+#   止めるためのスイッチなので、ファイルが壊れて読めないときは「全部休止」として扱う（壊れたら動く、にはしない）。
+#   回すストリームが休止で 1 本も残らなければ、何も生成せず・何も commit せずにここで終わる。その前に pull だけして、
+#   相手 PC が再開を push していれば拾う。バッチ頭の pull の後にも読み直す＝回している最中に届いた休止にも次のバッチから従う。
+#   shoshi-exam の scripts\TJR.ps1 が 2026-12-12 に入れた仕組みと同じ。それまでの bar-exam は J・Q・S・G・D・I しか見ておらず、
+#   F・T・R は pausedStreams に書いても止まらなかった（読めないときも「休止なしで続行」だった）。
+$PauseFile = Join-Path $ProjectRoot 'scripts\tjr-paused.json'
+$TjrStreamNames = @('F','T','J','R','Q','S','G','D','I')
+$TjrStopped = @()            # この起動のあいだ止めたストリーム（基盤障害で止めた G・D・I。休止の読み直しで戻さない）
+$Paused = @()                # 休止中のストリーム（Update-TjrRunFlags が入れる。F の JX 修復の見送りもここを読む）
+$PauseByproducts = $false    # JX の副産物の休止（生成側は jx-batch-runner が同じファイルを読む。ここでは F の GAP 報告を抑えるだけ・-IgnorePause では変わらない）
+function Get-TjrPause {
+    $res = @{ Streams = @(); Since = ''; Reason = ''; Redirect = ''; Byproducts = $false }
+    if (-not (Test-Path -LiteralPath $PauseFile)) { return $res }
+    try {
+        $j = Get-Content -LiteralPath $PauseFile -Raw -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $j) { throw '中身が空' }
+        $res.Byproducts = [bool]$j.pauseByproducts
+        if ($IgnorePause) { return $res }
+        $res.Streams  = @($j.pausedStreams | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim().ToUpper() } | Where-Object { $_ -in $TjrStreamNames })
+        $res.Since    = if ($j.since -is [datetime]) { $j.since.ToString('yyyy-MM-dd') } else { [string]$j.since }
+        $res.Reason   = [string]$j.reason
+        $res.Redirect = [string]$j.redirectTo
+    } catch {
+        if ($IgnorePause) { return $res }
+        Write-Host "[休止] scripts\tjr-paused.json を読めない → 安全側で全ストリームを休止として扱う（-IgnorePause で無視）: $($_.Exception.Message)" -ForegroundColor Yellow
+        $res.Streams = @($TjrStreamNames); $res.Reason = 'scripts\tjr-paused.json を読めない'
+    }
+    return $res
+}
+function Update-TjrRunFlags {
+    # 今回の号令が回そうとするストリーム（-Only／-SkipX）から、休止中のものと、この起動で止めたものを落とす。
+    $script:TjrPause = Get-TjrPause
+    $script:Paused = @($script:TjrPause.Streams)
+    $script:PauseByproducts = [bool]$script:TjrPause.Byproducts
+    $want = [ordered]@{
+        F = ($Only -eq '' -or $Only -eq 'F') -and (-not $SkipF)
+        T = ($Only -eq '' -or $Only -eq 'T')
+        J = ($Only -eq '' -or $Only -eq 'J') -and (-not $SkipJ)
+        R = ($Only -eq '' -or $Only -eq 'R')
+        Q = ($Only -eq '' -or $Only -eq 'Q') -and (-not $SkipQ)
+        S = ($Only -eq '' -or $Only -eq 'S') -and (-not $SkipS)
+        G = ($Only -eq '' -or $Only -eq 'G') -and (-not $SkipG)
+        D = ($Only -eq '' -or $Only -eq 'D') -and (-not $SkipD)
+        I = ($Only -eq '' -or $Only -eq 'I') -and (-not $SkipI)
+    }
+    $paused  = @($script:Paused)
+    $stopped = @($script:TjrStopped)
+    $script:TjrPausedHit = @($TjrStreamNames | Where-Object { $want[$_] -and ($_ -in $paused) })   # 回すはずだったが休止で落ちた分
+    $script:runF = [bool]($want.F -and ('F' -notin $paused) -and ('F' -notin $stopped))
+    $script:runT = [bool]($want.T -and ('T' -notin $paused) -and ('T' -notin $stopped))
+    $script:runJ = [bool]($want.J -and ('J' -notin $paused) -and ('J' -notin $stopped))
+    $script:runR = [bool]($want.R -and ('R' -notin $paused) -and ('R' -notin $stopped))
+    $script:runQ = [bool]($want.Q -and ('Q' -notin $paused) -and ('Q' -notin $stopped))
+    $script:runS = [bool]($want.S -and ('S' -notin $paused) -and ('S' -notin $stopped))
+    $script:runG = [bool]($want.G -and ('G' -notin $paused) -and ('G' -notin $stopped))
+    $script:runD = [bool]($want.D -and ('D' -notin $paused) -and ('D' -notin $stopped))
+    $script:runI = [bool]($want.I -and ('I' -notin $paused) -and ('I' -notin $stopped))
+}
+function Test-TjrAllPaused {
+    # 休止で落ちたストリームがあり、回すストリームが 1 本も残っていない
+    return [bool](($script:TjrPausedHit.Count -gt 0) -and -not ($runF -or $runT -or $runJ -or $runR -or $runQ -or $runS -or $runG -or $runD -or $runI))
+}
+function Show-TjrPauseNotice {
+    $since = if ($script:TjrPause.Since) { "（$($script:TjrPause.Since)〜）" } else { '' }
+    Write-Host "`n[休止] bar-exam の TJR は休止中$since：$(@($script:Paused) -join '・')" -ForegroundColor Yellow
+    if ($script:TjrPause.Reason) { Write-Host "  理由: $($script:TjrPause.Reason)" -ForegroundColor Yellow }
+    Write-Host "  今回の号令で回すストリームは残っていないので、何もせずに終わります（生成・commit・push なし）。" -ForegroundColor Yellow
+    if ($script:TjrPause.Redirect) { Write-Host "  号令の回し先: $($script:TjrPause.Redirect)" -ForegroundColor Cyan }
+    Write-Host "  再開＝scripts\tjr-paused.json の pausedStreams から外す ／ 今回だけ回す＝-IgnorePause" -ForegroundColor Yellow
+}
+Update-TjrRunFlags
+if ((Test-TjrAllPaused) -and -not $DryRun) {
+    [void](Sync-TjrRepo -ProjectRoot $ProjectRoot)   # pull だけ（commit/push はしない）＝相手 PC の再開を拾う
+    Update-TjrRunFlags
+}
+if (Test-TjrAllPaused) { Show-TjrPauseNotice; exit 0 }
 
 # === スリープ抑止（DryRun 以外・feedback_nbr_keep_awake）===
 # TJR は指揮者。各エンジン(tx-v13-runner/jx-batch-runner)も同一プロセス内(& 呼び)で
@@ -635,27 +710,11 @@ function Show-InputPreflight {
 Show-InputPreflight
 
 # === 実行（Only 指定が無ければ F→T→J→R→Q を全部・直列。バッチ間も直列）===
-$runT = ($Only -eq '' -or $Only -eq 'T')
-$runJ = ($Only -eq '' -or $Only -eq 'J') -and (-not $SkipJ)
-$runR = ($Only -eq '' -or $Only -eq 'R')
-$runF = ($Only -eq '' -or $Only -eq 'F') -and (-not $SkipF)
-$runQ = ($Only -eq '' -or $Only -eq 'Q') -and (-not $SkipQ)
-$runS = ($Only -eq '' -or $Only -eq 'S') -and (-not $SkipS)
-$runG = ($Only -eq '' -or $Only -eq 'G') -and (-not $SkipG)
-$runD = ($Only -eq '' -or $Only -eq 'D') -and (-not $SkipD)
-$runI = ($Only -eq '' -or $Only -eq 'I') -and (-not $SkipI)
-if ($Only -and $Only -in $Paused) {
-    Write-Host "`n[休止] $Only は休止中（scripts\tjr-paused.json・2026-10-19〜）。今回だけ動かすときは -IgnorePause を付ける。" -ForegroundColor Yellow
-    exit 0
-}
+# どのストリームを回すか（$runF・$runT …）は冒頭の Update-TjrRunFlags が -Only／-SkipX と休止（scripts\tjr-paused.json）から決めている。
+# ここへ来るのは、回すストリームが 1 本は残っているとき（全部が休止なら冒頭で終わっている）。
 if ($Paused.Count -gt 0) {
-    Write-Host ("`n[休止] {0} は休止中（scripts\tjr-paused.json）。この TJR は TX 公式と JX 本体だけ（F・T・J・R）を回す。" -f ($Paused -join '・')) -ForegroundColor DarkYellow
-    if ('J' -in $Paused) { $runJ = $false }
-    if ('Q' -in $Paused) { $runQ = $false }
-    if ('S' -in $Paused) { $runS = $false }
-    if ('G' -in $Paused) { $runG = $false }
-    if ('D' -in $Paused) { $runD = $false }
-    if ('I' -in $Paused) { $runI = $false }
+    $running = @($TjrStreamNames | Where-Object { Get-Variable -Name "run$_" -Scope Script -ValueOnly })
+    Write-Host ("`n[休止] {0} は休止中（scripts\tjr-paused.json・-IgnorePause で無視）。今回回すのは {1}。" -f ($Paused -join '・'), $(if ($running.Count) { $running -join '・' } else { 'なし' })) -ForegroundColor DarkYellow
 }
 $rcAll = 0
 $batchCount = $Batches
@@ -669,6 +728,9 @@ for ($b = 1; $b -le $batchCount; $b++) {
     # 追随してから対象検出することで、相手 PC の生成済み番号を「仕事あり」と誤検出しない。
     if (-not $DryRun) {
         [void](Sync-TjrRepo -ProjectRoot $ProjectRoot)
+        # pull で休止の指示（scripts\tjr-paused.json）が届いていれば、このバッチから従う
+        Update-TjrRunFlags
+        if (Test-TjrAllPaused) { Show-TjrPauseNotice; break }
         Clear-TjrStaleClaims -ProjectRoot $ProjectRoot -NoPush:$NoPush
     }
 
@@ -746,7 +808,7 @@ for ($b = 1; $b -le $batchCount; $b++) {
             if ($rcG -eq 2) {
                 # 基盤障害（claude のログイン切れ・起動失敗）＝以後のバッチでも同じ失敗を繰り返すだけなので止める
                 Write-Host "`n[TJR] G が基盤障害（claude 起動失敗）で停止 → 以後のバッチで G を止める（claude にログインし直してから再実行）" -ForegroundColor Red
-                $runG = $false
+                $TjrStopped += 'G'; $runG = $false
             }
         }
         else { Write-Host "`n[SKIP] G：今すぐ処理できる旧型 THE GIST の v13 _lex なし（完遂、または科目指定・ESCALATE 済みのみ）" -ForegroundColor Yellow }
@@ -757,7 +819,7 @@ for ($b = 1; $b -le $batchCount; $b++) {
             $rcD = Invoke-DStream -Max $MaxD -Subj $Subject
             if ($rcD -eq 2) {
                 Write-Host "`n[TJR] D が基盤障害（claude 起動失敗）で停止 → 以後のバッチで D を止める" -ForegroundColor Red
-                $runD = $false
+                $TjrStopped += 'D'; $runD = $false
             }
         }
         else { Write-Host "`n[SKIP] D：今すぐ処理できる §v15 未適用の v13 _lex なし（完遂、または科目指定・ESCALATE 済みのみ）" -ForegroundColor Yellow }
@@ -768,7 +830,7 @@ for ($b = 1; $b -le $batchCount; $b++) {
             $rcI = Invoke-IStream -Max $MaxI -Subj $Subject
             if ($rcI -eq 2) {
                 Write-Host "`n[TJR] I が基盤障害（claude 起動失敗）で停止 → 以後のバッチで I を止める" -ForegroundColor Red
-                $runI = $false
+                $TjrStopped += 'I'; $runI = $false
             }
         }
         else { Write-Host "`n[SKIP] I：今すぐ処理できる🔰導入未設置の _lex なし（完遂、または科目指定・ESCALATE 済みのみ）" -ForegroundColor Yellow }
